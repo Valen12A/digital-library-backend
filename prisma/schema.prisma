@@ -13,9 +13,256 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  users       User[]
+
+  @@map("roles")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  REFUNDED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ReadingStatus {
+  WANT_TO_READ
+  READING
+  COMPLETED
+  ABANDONED
+}
+
+enum InventoryMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
 model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  name      String
+  id              Int               @id @default(autoincrement())
+  name            String
+  email           String            @unique
+  password        String
+  avatar          String?
+  bio             String?
+  roleId          Int
+  role            Role              @relation(fields: [roleId], references: [id])
+  isActive        Boolean           @default(true)
+  bookstore       Bookstore?
+  readingLists    ReadingList[]
+  reviews         Review[]
+  readingProgress ReadingProgress[]
+  orders          Order[]
+  follows         Follow[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@map("users")
+}
+
+model Bookstore {
+  id              Int             @id @default(autoincrement())
+  userId          Int             @unique
+  name            String
+  description     String?
+  logo            String?
+  banner          String?
+  phone           String?
+  website         String?
+  address         String?
+  city            String?
+  country         String?
+  totalSales      Int             @default(0)
+  totalRevenue    Decimal         @default(0)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  books           BookstoreBook[]
+  followers       Follow[]
+  orders          Order[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@map("bookstores")
+}
+
+model Book {
+  id              Int               @id @default(autoincrement())
+  title           String
+  slug            String            @unique
+  description     String?
+  isbn            String?           @unique
+  author          String
+  publisher       String?
+  language        String?
+  pages           Int?
+  publishedAt     DateTime?
+  coverImage      String?
+  previewUrl      String?
+  fileUrl         String?
+  genres          String[]
+  averageRating   Float             @default(0)
+  totalReviews    Int               @default(0)
+  bookstores      BookstoreBook[]
+  reviews         Review[]
+  readingProgress ReadingProgress[]
+  readingLists    ReadingListBook[]
+  orderItems      OrderItem[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([title])
+  @@index([author])
+  @@map("books")
+}
+
+model BookstoreBook {
+  id                 Int                 @id @default(autoincrement())
+  bookstoreId        Int
+  bookId             Int
+  price              Decimal             @db.Decimal(10, 2)
+  stock              Int                 @default(0)
+  sku                String?
+  isAvailable        Boolean             @default(true)
+  totalSold          Int                 @default(0)
+  bookstore          Bookstore           @relation(fields: [bookstoreId], references: [id], onDelete: Cascade)
+  book               Book                @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  inventoryMovements InventoryMovement[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@unique([bookstoreId, bookId])
+  @@map("bookstore_books")
+}
+
+model InventoryMovement {
+  id              Int                   @id @default(autoincrement())
+  bookstoreBookId Int
+  type            InventoryMovementType
+  quantity        Int
+  note            String?
+  bookstoreBook   BookstoreBook         @relation(fields: [bookstoreBookId], references: [id], onDelete: Cascade)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@map("inventory_movements")
+}
+
+model Order {
+  id            Int           @id @default(autoincrement())
+  userId        Int
+  bookstoreId   Int
+  status        OrderStatus   @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING)
+  subtotal      Decimal       @db.Decimal(10, 2)
+  total         Decimal       @db.Decimal(10, 2)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookstore     Bookstore     @relation(fields: [bookstoreId], references: [id], onDelete: Cascade)
+  items         OrderItem[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([bookstoreId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         Int      @id @default(autoincrement())
+  orderId    Int
+  bookId     Int
+  quantity   Int      @default(1)
+  unitPrice  Decimal  @db.Decimal(10, 2)
+  totalPrice Decimal  @db.Decimal(10, 2)
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("order_items")
+}
+
+model Follow {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  bookstoreId Int
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookstore   Bookstore @relation(fields: [bookstoreId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, bookstoreId])
+  @@map("follows")
+}
+
+model ReadingProgress {
+  id              Int           @id @default(autoincrement())
+  userId          Int
+  bookId          Int
+  status          ReadingStatus @default(WANT_TO_READ)
+  currentPage     Int           @default(0)
+  progressPercent Float         @default(0)
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book            Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([userId, bookId])
+  @@map("reading_progress")
+}
+
+model ReadingList {
+  id          Int               @id @default(autoincrement())
+  userId      Int
+  name        String
+  description String?
+  isPublic    Boolean           @default(false)
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  books       ReadingListBook[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@map("reading_lists")
+}
+
+model ReadingListBook {
+  id            Int         @id @default(autoincrement())
+  readingListId Int
+  bookId        Int
+  addedAt       DateTime    @default(now())
+  readingList   ReadingList @relation(fields: [readingListId], references: [id], onDelete: Cascade)
+  book          Book        @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([readingListId, bookId])
+  @@map("reading_list_books")
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  bookId    Int
+  rating    Int
+  comment   String?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, bookId])
+  @@index([rating])
+  @@map("reviews")
 }
